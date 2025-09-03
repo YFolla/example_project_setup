@@ -1,0 +1,578 @@
+---
+globs: **/*.test.*,**/*.spec.*,__tests__/**/*,**/*test*
+---
+
+# Testing Standards and Patterns for GramAI
+
+## Testing Strategy Overview
+
+### Testing Pyramid
+Follow the testing pyramid approach with emphasis on:
+1. **Unit Tests** (70%) - Components, hooks, utilities
+2. **Integration Tests** (20%) - API routes, database operations
+3. **End-to-End Tests** (10%) - Critical user journeys
+
+### Test File Organization
+```
+__tests__/
+├── components/           # Component unit tests
+├── hooks/               # Custom hook tests
+├── lib/                 # Utility function tests
+├── integration/         # API and database tests
+├── e2e/                # End-to-end test scenarios
+├── mocks/              # Mock data and services
+└── utils/              # Test helper utilities
+```
+
+## Component Testing Patterns
+
+### React Component Tests
+```typescript
+/**
+ * @fileoverview Test suite for DocumentCard component covering user interactions,
+ * accessibility, and visual states with comprehensive mocking.
+ */
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe, toHaveNoViolations } from 'jest-axe';
+import { DocumentCard } from '@/components/dashboard/DocumentCard';
+import { mockDocument } from '@/__tests__/mocks/document';
+
+expect.extend(toHaveNoViolations);
+
+describe('DocumentCard', () => {
+  const mockProps = {
+    document: mockDocument,
+    onSelect: jest.fn(),
+    onContextMenu: jest.fn(),
+    onDrop: jest.fn()
+  };
+  
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  describe('Rendering', () => {
+    it('displays document title and preview content', () => {
+      render(<DocumentCard {...mockProps} />);
+      
+      expect(screen.getByText(mockDocument.title)).toBeInTheDocument();
+      expect(screen.getByText(mockDocument.plainText.substring(0, 100))).toBeInTheDocument();
+    });
+
+    it('applies correct CSS classes for neumorphic styling', () => {
+      render(<DocumentCard {...mockProps} />);
+      
+      const card = screen.getByRole('article');
+      expect(card).toHaveClass('document-card');
+    });
+  });
+
+  describe('User Interactions', () => {
+    it('calls onSelect when card is clicked', async () => {
+      const user = userEvent.setup();
+      render(<DocumentCard {...mockProps} />);
+      
+      const card = screen.getByRole('article');
+      await user.click(card);
+      
+      expect(mockProps.onSelect).toHaveBeenCalledWith(mockDocument.id);
+    });
+
+    it('supports keyboard navigation with Enter key', async () => {
+      const user = userEvent.setup();
+      render(<DocumentCard {...mockProps} />);
+      
+      const card = screen.getByRole('article');
+      card.focus();
+      await user.keyboard('{Enter}');
+      
+      expect(mockProps.onSelect).toHaveBeenCalledWith(mockDocument.id);
+    });
+  });
+
+  describe('Accessibility', () => {
+    it('has no accessibility violations', async () => {
+      const { container } = render(<DocumentCard {...mockProps} />);
+      const results = await axe(container);
+      
+      expect(results).toHaveNoViolations();
+    });
+
+    it('provides proper ARIA labels for screen readers', () => {
+      render(<DocumentCard {...mockProps} />);
+      
+      const card = screen.getByRole('article');
+      expect(card).toHaveAttribute('aria-label', 
+        expect.stringContaining(mockDocument.title)
+      );
+    });
+  });
+});
+```
+
+### Hook Testing Patterns
+```typescript
+/**
+ * @fileoverview Tests for useWritingSuggestions hook covering AI integration,
+ * error handling, and debouncing behavior.
+ */
+
+import { renderHook, waitFor } from '@testing-library/react';
+import { useWritingSuggestions } from '@/hooks/ai/useWritingSuggestions';
+import { createMockAIProvider } from '@/__tests__/mocks/ai-service';
+
+describe('useWritingSuggestions', () => {
+  let mockAIProvider: MockAIProvider;
+  
+  beforeEach(() => {
+    mockAIProvider = createMockAIProvider();
+  });
+
+  it('generates suggestions for valid text input', async () => {
+    const { result } = renderHook(() => 
+      useWritingSuggestions('This is test content', 'scholar')
+    );
+
+    await waitFor(() => {
+      expect(result.current.suggestions).toHaveLength(expect.any(Number));
+    });
+
+    expect(result.current.suggestions[0]).toMatchObject({
+      type: expect.stringMatching(/style|clarity|tone|structure/),
+      confidence: expect.any(Number),
+      explanation: expect.any(String)
+    });
+  });
+
+  it('handles AI service failures gracefully', async () => {
+    mockAIProvider.shouldFail = true;
+    
+    const { result } = renderHook(() => 
+      useWritingSuggestions('Test content', 'general')
+    );
+
+    await waitFor(() => {
+      expect(result.current.error).toBeTruthy();
+    });
+
+    expect(result.current.suggestions).toEqual([]);
+  });
+
+  it('debounces rapid content changes', async () => {
+    const { result, rerender } = renderHook(
+      ({ content }) => useWritingSuggestions(content, 'general'),
+      { initialProps: { content: 'Initial text' } }
+    );
+
+    // Rapid content changes
+    rerender({ content: 'Updated text 1' });
+    rerender({ content: 'Updated text 2' });
+    rerender({ content: 'Updated text 3' });
+
+    // Should only make one API call after debounce period
+    await waitFor(() => {
+      expect(mockAIProvider.callCount).toBe(1);
+    });
+  });
+});
+```
+
+## API Route Testing
+
+### Integration Tests for API Routes
+```typescript
+/**
+ * @fileoverview Integration tests for document API routes covering CRUD operations,
+ * authentication, and error handling.
+ */
+
+import { createMocks } from 'node-mocks-http';
+import { POST, GET, PUT, DELETE } from '@/app/api/documents/route';
+import { createTestSupabaseClient } from '@/__tests__/utils/supabase';
+import { mockUser, mockDocument } from '@/__tests__/mocks/data';
+
+describe('/api/documents', () => {
+  let supabase: TestSupabaseClient;
+  
+  beforeEach(async () => {
+    supabase = createTestSupabaseClient();
+    await supabase.auth.setSession(mockUser.session);
+  });
+
+  describe('POST /api/documents', () => {
+    it('creates a new document for authenticated user', async () => {
+      const { req, res } = createMocks({
+        method: 'POST',
+        body: {
+          title: 'Test Document',
+          content: { type: 'doc', content: [] }
+        }
+      });
+
+      await POST(req);
+
+      expect(res._getStatusCode()).toBe(201);
+      
+      const responseData = JSON.parse(res._getData());
+      expect(responseData.document).toMatchObject({
+        title: 'Test Document',
+        user_id: mockUser.id
+      });
+    });
+
+    it('validates required fields', async () => {
+      const { req, res } = createMocks({
+        method: 'POST',
+        body: {} // Missing required fields
+      });
+
+      await POST(req);
+
+      expect(res._getStatusCode()).toBe(400);
+      expect(JSON.parse(res._getData())).toMatchObject({
+        error: 'Invalid request data'
+      });
+    });
+
+    it('requires authentication', async () => {
+      supabase.auth.setSession(null); // Remove auth
+      
+      const { req, res } = createMocks({
+        method: 'POST',
+        body: { title: 'Test' }
+      });
+
+      await POST(req);
+
+      expect(res._getStatusCode()).toBe(401);
+    });
+  });
+
+  describe('GET /api/documents', () => {
+    it('returns paginated user documents', async () => {
+      const { req, res } = createMocks({
+        method: 'GET',
+        query: { page: '1', limit: '10' }
+      });
+
+      await GET(req);
+
+      expect(res._getStatusCode()).toBe(200);
+      
+      const responseData = JSON.parse(res._getData());
+      expect(responseData).toMatchObject({
+        documents: expect.any(Array),
+        pagination: {
+          page: 1,
+          limit: 10,
+          total: expect.any(Number)
+        }
+      });
+    });
+
+    it('supports search filtering', async () => {
+      const { req, res } = createMocks({
+        method: 'GET',
+        query: { search: 'test query' }
+      });
+
+      await GET(req);
+
+      expect(res._getStatusCode()).toBe(200);
+      // Verify search was applied in database query
+      expect(supabase.lastQuery).toContain('ilike');
+    });
+  });
+});
+```
+
+## AI Feature Testing
+
+### AI Service Mock Implementation
+```typescript
+/**
+ * @fileoverview Mock AI service for testing AI features without external API calls.
+ */
+
+export class MockAIService {
+  public callCount = 0;
+  public shouldFail = false;
+  public responses: Map<string, any> = new Map();
+
+  async generateSuggestions(text: string, mode: AIMode): Promise<AISuggestion[]> {
+    this.callCount++;
+    
+    if (this.shouldFail) {
+      throw new Error('AI service temporarily unavailable');
+    }
+
+    // Return mode-appropriate mock suggestions
+    const suggestions: AISuggestion[] = [
+      {
+        id: 'mock-suggestion-1',
+        type: mode === 'scholar' ? 'clarity' : 'style',
+        original: 'This is bad writing.',
+        improved: 'This sentence could be more specific.',
+        confidence: 0.85,
+        explanation: 'More specific language improves clarity.',
+        reasoning: ['Vague language reduces impact', 'Specificity engages readers']
+      }
+    ];
+
+    return suggestions;
+  }
+
+  async generateCompletion(context: string): Promise<string> {
+    this.callCount++;
+    
+    if (this.shouldFail) {
+      throw new Error('AI completion failed');
+    }
+
+    return 'This is a mock AI-generated completion based on the context.';
+  }
+
+  setMockResponse(key: string, response: any): void {
+    this.responses.set(key, response);
+  }
+
+  reset(): void {
+    this.callCount = 0;
+    this.shouldFail = false;
+    this.responses.clear();
+  }
+}
+
+export function createMockAIProvider(): MockAIService {
+  return new MockAIService();
+}
+```
+
+### AI Integration Tests
+```typescript
+describe('AI Writing Suggestions Integration', () => {
+  let mockAIService: MockAIService;
+  
+  beforeEach(() => {
+    mockAIService = createMockAIProvider();
+  });
+
+  it('generates appropriate suggestions for academic text', async () => {
+    const academicText = 'The study shows that students perform better with tutoring.';
+    
+    const suggestions = await mockAIService.generateSuggestions(academicText, 'scholar');
+    
+    expect(suggestions).toHaveLength(expect.any(Number));
+    expect(suggestions[0]).toMatchObject({
+      type: expect.stringMatching(/clarity|style|tone|structure/),
+      confidence: expect.numberMatching(n => n >= 0 && n <= 1),
+      explanation: expect.any(String),
+      reasoning: expect.any(Array)
+    });
+  });
+
+  it('adapts suggestions based on writing mode', async () => {
+    const text = 'It was a dark and stormy night.';
+    
+    const creativeMode = await mockAIService.generateSuggestions(text, 'creative');
+    const scholarMode = await mockAIService.generateSuggestions(text, 'scholar');
+    
+    expect(creativeMode[0].type).toBe('style');
+    expect(scholarMode[0].type).toBe('tone');
+  });
+});
+```
+
+## End-to-End Testing
+
+### E2E Test Utilities
+```typescript
+/**
+ * @fileoverview E2E test utilities and page object models for critical user journeys.
+ */
+
+export class E2ETestHelper {
+  constructor(private page: Page) {}
+
+  async signInAsTestUser(email: string = 'test@example.com'): Promise<void> {
+    await this.page.goto('/auth/signin');
+    await this.page.fill('[data-testid="email-input"]', email);
+    await this.page.fill('[data-testid="password-input"]', 'password123');
+    await this.page.click('[data-testid="signin-button"]');
+    await this.page.waitForURL('/dashboard');
+  }
+
+  async createDocument(title: string = 'Test Document'): Promise<string> {
+    await this.page.click('[data-testid="new-document-button"]');
+    await this.page.waitForURL('/dashboard/documents/*/edit');
+    await this.page.fill('[data-testid="document-title"]', title);
+    
+    const url = this.page.url();
+    return url.match(/\/documents\/([^\/]+)\/edit/)?.[1] || '';
+  }
+
+  async typeInEditor(text: string): Promise<void> {
+    await this.page.click('[data-testid="editor-content"]');
+    await this.page.keyboard.type(text);
+  }
+
+  async waitForAISuggestions(timeout: number = 5000): Promise<void> {
+    await this.page.waitForSelector('[data-testid="ai-suggestion"]', { timeout });
+  }
+
+  async acceptFirstSuggestion(): Promise<void> {
+    await this.page.click('[data-testid="ai-suggestion"]:first-child [data-testid="accept-button"]');
+  }
+
+  async exportDocument(format: 'pdf' | 'docx'): Promise<void> {
+    await this.page.click('[data-testid="export-menu"]');
+    await this.page.click(`[data-testid="export-${format}"]`);
+    await this.page.waitForSelector('[data-testid="export-success"]');
+  }
+}
+```
+
+### Critical User Journey Tests
+```typescript
+describe('User Journeys', () => {
+  let helper: E2ETestHelper;
+  
+  beforeEach(async () => {
+    helper = new E2ETestHelper(page);
+    await helper.signInAsTestUser();
+  });
+
+  test('Complete writing workflow with AI assistance', async () => {
+    // Create new document
+    const documentId = await helper.createDocument('My Essay');
+    expect(documentId).toBeTruthy();
+
+    // Write content and get AI suggestions
+    await helper.typeInEditor('This is my essay about climate change. It is very important topic.');
+    await helper.waitForAISuggestions();
+
+    // Accept AI suggestion
+    await helper.acceptFirstSuggestion();
+
+    // Verify suggestion was applied
+    const editorContent = await page.textContent('[data-testid="editor-content"]');
+    expect(editorContent).not.toContain('It is very important topic');
+
+    // Export document
+    await helper.exportDocument('pdf');
+  });
+
+  test('Document organization workflow', async () => {
+    // Create folder
+    await page.click('[data-testid="new-folder-button"]');
+    await page.fill('[data-testid="folder-name-input"]', 'Essays');
+    await page.keyboard.press('Enter');
+
+    // Create document
+    const documentId = await helper.createDocument('Essay 1');
+
+    // Move document to folder
+    await page.goto('/dashboard');
+    await page.dragAndDrop(
+      `[data-testid="document-${documentId}"]`,
+      '[data-testid="folder-essays"]'
+    );
+
+    // Verify document is in folder
+    await page.click('[data-testid="folder-essays"]');
+    await expect(page.locator(`[data-testid="document-${documentId}"]`)).toBeVisible();
+  });
+});
+```
+
+## Performance Testing
+
+### Component Performance Tests
+```typescript
+describe('Performance Tests', () => {
+  it('renders large document list efficiently', async () => {
+    const startTime = performance.now();
+    const documents = generateMockDocuments(1000);
+    
+    render(<DocumentGrid documents={documents} />);
+    
+    const renderTime = performance.now() - startTime;
+    expect(renderTime).toBeLessThan(100); // Should render in under 100ms
+  });
+
+  it('debounces AI suggestions appropriately', async () => {
+    const mockAI = createMockAIProvider();
+    const { result } = renderHook(() => 
+      useWritingSuggestions('', 'general')
+    );
+
+    // Rapid content changes
+    act(() => {
+      result.current.generateSuggestions('text 1');
+      result.current.generateSuggestions('text 2');
+      result.current.generateSuggestions('text 3');
+    });
+
+    await waitFor(() => {
+      expect(mockAI.callCount).toBe(1); // Only one call due to debouncing
+    });
+  });
+});
+```
+
+## Test Configuration
+
+### Jest Configuration
+```javascript
+// jest.config.js
+module.exports = {
+  testEnvironment: 'jsdom',
+  setupFilesAfterEnv: ['<rootDir>/__tests__/setup.ts'],
+  moduleNameMapping: {
+    '^@/(.*)$': '<rootDir>/$1'
+  },
+  collectCoverageFrom: [
+    'components/**/*.{ts,tsx}',
+    'lib/**/*.{ts,tsx}',
+    'hooks/**/*.{ts,tsx}',
+    '!**/*.d.ts',
+    '!**/*.stories.{ts,tsx}'
+  ],
+  coverageThreshold: {
+    global: {
+      branches: 80,
+      functions: 80,
+      lines: 80,
+      statements: 80
+    }
+  }
+};
+```
+
+### Test Setup
+```typescript
+// __tests__/setup.ts
+import '@testing-library/jest-dom';
+import { setupServer } from 'msw/node';
+import { handlers } from './mocks/handlers';
+
+// Mock Supabase
+jest.mock('@/lib/supabase/client', () => ({
+  supabase: createMockSupabaseClient()
+}));
+
+// Mock AI SDK
+jest.mock('ai/react', () => ({
+  useCompletion: jest.fn(),
+  useChat: jest.fn()
+}));
+
+// Setup MSW
+const server = setupServer(...handlers);
+
+beforeAll(() => server.listen());
+afterEach(() => server.resetHandlers());
+afterAll(() => server.close());
+```

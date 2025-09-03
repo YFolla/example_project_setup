@@ -1,0 +1,555 @@
+---
+globs: *.css,styles/**/*,components/ui/**/*,**/*theme*,**/*design*
+---
+
+# Design System and Styling Rules for GramAI
+
+## Theme Architecture
+
+### Visual Style Hierarchy
+Apply different design styles based on component context:
+
+1. **Dashboard & Navigation**: Soft Neumorphism with subtle shadows and depth
+2. **Text Editor**: Clean Minimalism for distraction-free writing environment
+3. **AI Enhancement Features**: Glassmorphism with backdrop blur and transparency
+4. **Forms & Authentication**: Clean Minimalism with subtle neumorphic accents
+
+### Color System
+Use semantic color variables for consistent theming:
+
+```css
+:root {
+  /* Base Colors */
+  --color-background: #ffffff;
+  --color-foreground: #111827;
+  --color-muted: #f3f4f6;
+  --color-border: #e5e7eb;
+  
+  /* Writing Assistance Colors */
+  --color-error-spelling: #ef4444;    /* Red for spelling errors */
+  --color-error-grammar: #3b82f6;     /* Blue for grammar issues */
+  --color-suggestion-style: #f59e0b;  /* Yellow for style improvements */
+  --color-ai-enhancement: #8b5cf6;    /* Purple for AI features */
+  --color-success-accepted: #10b981;  /* Green for accepted changes */
+}
+
+[data-theme="dark"] {
+  --color-background: #0f0f0f;
+  --color-foreground: #fafafa;
+  --color-muted: #1a1a1a;
+  --color-border: #2a2a2a;
+  
+  /* Adjusted colors for dark mode contrast */
+  --color-error-spelling: #f87171;
+  --color-error-grammar: #60a5fa;
+  --color-suggestion-style: #fbbf24;
+  --color-ai-enhancement: #a78bfa;
+}
+```
+
+## Component Styling Patterns
+
+### Neumorphic Dashboard Elements
+```css
+/* Document cards with soft neumorphic styling */
+.document-card {
+  background: var(--color-background);
+  border-radius: 16px;
+  padding: var(--space-6);
+  box-shadow: var(--shadow-neumorphic-raised);
+  transition: all 200ms ease-out;
+  border: 1px solid var(--color-border);
+  position: relative;
+  overflow: hidden;
+}
+
+.document-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-secondary));
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.document-card:hover {
+  box-shadow: var(--shadow-neumorphic-hover);
+  transform: translateY(-2px);
+}
+
+.document-card:hover::before {
+  opacity: 1;
+}
+
+/* Neumorphic buttons */
+.button-neumorphic {
+  background: var(--color-muted);
+  border: none;
+  border-radius: 12px;
+  padding: var(--space-3) var(--space-6);
+  box-shadow: var(--shadow-neumorphic-subtle);
+  transition: all 150ms ease-out;
+}
+
+.button-neumorphic:hover {
+  box-shadow: var(--shadow-neumorphic-hover);
+}
+
+.button-neumorphic:active {
+  box-shadow: var(--shadow-neumorphic-pressed);
+}
+```
+
+### Glassmorphic AI Components
+```css
+/* AI suggestion panels with glassmorphic design */
+.ai-suggestion-panel {
+  background: var(--glass-primary);
+  backdrop-filter: var(--blur-md);
+  border: 1px solid var(--glass-border-primary);
+  border-radius: 12px;
+  padding: var(--space-4);
+  box-shadow: var(--shadow-lg);
+  position: absolute;
+  z-index: 1000;
+  animation: slideInUp 200ms ease-out;
+}
+
+.ai-suggestion-panel::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60%;
+  height: 2px;
+  background: linear-gradient(90deg, 
+    transparent 0%, 
+    var(--color-ai-enhancement) 50%, 
+    transparent 100%
+  );
+  border-radius: 1px;
+}
+
+/* AI mode selector */
+.ai-mode-selector {
+  display: flex;
+  background: var(--glass-secondary);
+  backdrop-filter: var(--blur-sm);
+  border: 1px solid var(--glass-border-secondary);
+  border-radius: 24px;
+  padding: var(--space-1);
+  gap: var(--space-1);
+}
+
+.ai-mode-button {
+  background: transparent;
+  border: none;
+  border-radius: 20px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: var(--font-medium);
+  color: var(--color-muted-foreground);
+  transition: all 200ms ease-out;
+  cursor: pointer;
+}
+
+.ai-mode-button-active {
+  background: var(--color-ai-enhancement);
+  color: var(--color-primary-foreground);
+  box-shadow: var(--shadow-sm);
+}
+```
+
+### Clean Editor Styling
+```css
+/* Distraction-free editor environment */
+.editor-container {
+  background: var(--color-background);
+  min-height: 100vh;
+  padding: var(--space-8);
+  max-width: 1024px;
+  margin: 0 auto;
+}
+
+.editor-content {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  line-height: var(--leading-relaxed);
+  color: var(--color-foreground);
+  outline: none;
+  min-height: 60vh;
+}
+
+/* Writing assistance highlights */
+.suggestion-spelling {
+  text-decoration: underline;
+  text-decoration-color: var(--color-error-spelling);
+  text-decoration-style: wavy;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+.suggestion-grammar {
+  text-decoration: underline;
+  text-decoration-color: var(--color-error-grammar);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
+.suggestion-style {
+  background: color-mix(in srgb, var(--color-suggestion-style) 20%, transparent);
+  border-bottom: 2px solid var(--color-suggestion-style);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+
+.suggestion-ai {
+  background: color-mix(in srgb, var(--color-ai-enhancement) 15%, transparent);
+  border-bottom: 2px solid var(--color-ai-enhancement);
+  border-radius: 2px;
+  padding: 0 2px;
+}
+```
+
+## Animation System
+
+### Standard Animations
+```css
+/* Page transitions */
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* AI thinking animation */
+@keyframes thinkingPulse {
+  0%, 80%, 100% {
+    transform: scale(0.8);
+    opacity: 0.5;
+  }
+  40% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.ai-thinking-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--color-ai-enhancement);
+  border-radius: 50%;
+  animation: thinkingPulse 1.4s infinite ease-in-out;
+}
+
+.ai-thinking-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.ai-thinking-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+/* Skeleton loading */
+@keyframes shimmer {
+  0% {
+    background-position: -200px 0;
+  }
+  100% {
+    background-position: calc(200px + 100%) 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, 
+    var(--color-muted) 0%, 
+    var(--color-border) 50%, 
+    var(--color-muted) 100%
+  );
+  background-size: 200px 100%;
+  animation: shimmer 1.5s infinite;
+}
+```
+
+### Transition Classes
+```css
+/* Standard transition durations */
+.transition-fast { transition: all 100ms ease-out; }
+.transition-normal { transition: all 150ms ease-out; }
+.transition-slow { transition: all 200ms ease-out; }
+.transition-slower { transition: all 300ms ease-out; }
+
+/* Page transitions */
+.page-transition {
+  animation: slideInUp 300ms ease-out;
+}
+
+.modal-transition {
+  animation: fadeInScale 200ms ease-out;
+}
+
+/* Respect user preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+```
+
+## Responsive Design Patterns
+
+### Mobile-First Approach
+```css
+/* Base styles for mobile */
+.document-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* Tablet breakpoint */
+@media (min-width: 640px) {
+  .document-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-6);
+    padding: var(--space-6);
+  }
+}
+
+/* Desktop breakpoint */
+@media (min-width: 1024px) {
+  .document-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-8);
+    padding: var(--space-8);
+  }
+}
+
+/* Large desktop */
+@media (min-width: 1280px) {
+  .document-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+```
+
+### Container Queries (Future-Ready)
+```css
+/* Container-based responsive design */
+.document-container {
+  container-type: inline-size;
+}
+
+@container (min-width: 300px) {
+  .document-card {
+    padding: var(--space-4);
+  }
+}
+
+@container (min-width: 500px) {
+  .document-card {
+    padding: var(--space-6);
+  }
+}
+```
+
+## Accessibility Styling
+
+### Focus Management
+```css
+/* High-contrast focus indicators */
+.focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Skip links for screen readers */
+.skip-link {
+  position: absolute;
+  top: -40px;
+  left: 6px;
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  padding: 8px;
+  text-decoration: none;
+  z-index: 1000;
+  border-radius: 4px;
+}
+
+.skip-link:focus {
+  top: 6px;
+}
+
+/* Screen reader only content */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+```
+
+### High Contrast Mode Support
+```css
+@media (prefers-contrast: high) {
+  :root {
+    --color-border: #000000;
+    --color-muted: #f0f0f0;
+  }
+  
+  .document-card {
+    border: 2px solid var(--color-border);
+  }
+  
+  .ai-suggestion-panel {
+    background: var(--color-background);
+    border: 2px solid var(--color-ai-enhancement);
+  }
+}
+```
+
+## Component-Specific Rules
+
+### Button Styling Standards
+```css
+/* Primary button - main actions */
+.button-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  border: none;
+  border-radius: 8px;
+  padding: var(--space-3) var(--space-6);
+  font-weight: var(--font-medium);
+  transition: all 150ms ease-out;
+}
+
+.button-primary:hover {
+  background: var(--color-primary-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+/* Secondary button - alternative actions */
+.button-secondary {
+  background: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+  border: 1px solid var(--color-border);
+}
+
+/* Ghost button - subtle actions */
+.button-ghost {
+  background: transparent;
+  color: var(--color-foreground);
+  border: 1px solid transparent;
+}
+
+.button-ghost:hover {
+  background: var(--color-muted);
+  border-color: var(--color-border);
+}
+```
+
+### Form Input Standards
+```css
+.form-input {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-input);
+  color: var(--color-foreground);
+  font-size: var(--text-base);
+  transition: all 150ms ease-out;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+.form-input::placeholder {
+  color: var(--color-muted-foreground);
+}
+
+/* Error state */
+.form-input-error {
+  border-color: var(--color-error);
+}
+
+.form-input-error:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-error) 20%, transparent);
+}
+```
+
+### Loading State Styling
+```css
+/* Loading spinner */
+.loading-spinner {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--color-muted);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Loading skeleton for content */
+.content-skeleton {
+  border-radius: 4px;
+  background: var(--color-muted);
+  animation: shimmer 1.5s infinite;
+}
+
+.content-skeleton.line {
+  height: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.content-skeleton.line.short {
+  width: 60%;
+}
+
+.content-skeleton.line.medium {
+  width: 80%;
+}
+
+.content-skeleton.line.long {
+  width: 100%;
+}
+```

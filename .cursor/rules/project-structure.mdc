@@ -1,0 +1,52 @@
+---
+alwaysApply: true
+---
+
+# GramAI Project Structure Guide
+
+## Core Project Information
+This is **GramAI** - an AI-powered writing assistant for students that combines real-time grammar checking with advanced AI-driven suggestions. The project follows AI-first development principles with modular architecture.
+
+## Key Documentation
+- [README.md](mdc:README.md) - Complete project overview and setup instructions
+- [_docs/project-overview.md](mdc:_docs/project-overview.md) - High-level project goals and development phases
+- [_docs/project-rules.md](mdc:_docs/project-rules.md) - AI-first codebase standards and conventions
+- [_docs/tech-stack.md](mdc:_docs/tech-stack.md) - Technology decisions and best practices
+- [_docs/ui-rules.md](mdc:_docs/ui-rules.md) - Design principles and component guidelines
+- [_docs/theme-rules.md](mdc:_docs/theme-rules.md) - Complete design system and styling
+- [_docs/user-flow.md](mdc:_docs/user-flow.md) - User journey mapping for students
+
+## Project Architecture
+```
+GramAI/
+├── _docs/                    # Comprehensive project documentation
+├── app/                      # Next.js 14 App Router (main application)
+├── components/               # Reusable React components
+│   ├── ui/                  # Shadcn/ui base components
+│   ├── editor/              # TipTap text editor components
+│   ├── dashboard/           # Dashboard-specific components
+│   └── ai/                  # AI-powered feature components
+├── lib/                     # Core utilities and configurations
+│   ├── supabase/           # Database client and helpers
+│   ├── ai/                 # AI SDK integration and utilities
+│   └── utils/              # General utility functions
+├── hooks/                   # Custom React hooks
+├── types/                   # TypeScript type definitions
+└── styles/                  # Global styles and theme files
+```
+
+## Technology Stack
+- **Frontend**: Next.js 14 (App Router) + TypeScript + React
+- **Styling**: Tailwind CSS + Shadcn/ui + Radix UI
+- **Database**: Supabase (PostgreSQL with real-time capabilities)
+- **AI Integration**: Vercel AI SDK
+- **Text Editor**: TipTap (ProseMirror-based)
+- **State Management**: Redux Toolkit
+- **Authentication**: Supabase Auth
+
+## AI-First Development Principles
+- Maximum **500 lines per file** for optimal AI tool compatibility
+- **Modular architecture** with single-responsibility components
+- **Semantic naming** that's immediately understandable
+- **Comprehensive documentation** with @fileoverview for every file
+- **Type-safe development** with strict TypeScript configuration

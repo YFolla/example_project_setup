@@ -1,0 +1,422 @@
+---
+globs: lib/supabase/**/*,**/database/**/*,**/*supabase*
+---
+
+# Database Patterns and Supabase Integration
+
+## Database Schema Structure
+
+### Core Tables
+Key database tables following our established schema:
+
+```sql
+-- Documents table with proper indexing
+CREATE TABLE documents (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT 'Untitled Document',
+  content JSONB DEFAULT '{}',
+  plain_text TEXT DEFAULT '',
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  folder_id UUID REFERENCES folders(id) ON DELETE SET NULL,
+  word_count INTEGER DEFAULT 0,
+  character_count INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Folders for organization
+CREATE TABLE folders (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  name TEXT NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  parent_id UUID REFERENCES folders(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Essential indexes for performance
+CREATE INDEX idx_documents_user_id ON documents(user_id);
+CREATE INDEX idx_documents_updated_at ON documents(updated_at DESC);
+CREATE INDEX idx_folders_user_id ON folders(user_id);
+```
+
+## Row Level Security (RLS) Patterns
+
+### Security Policies
+Always implement RLS for data protection:
+
+```sql
+-- Enable RLS on all user data tables
+ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE folders ENABLE ROW LEVEL SECURITY;
+
+-- Users can only access their own documents
+CREATE POLICY "Users can view their own documents" ON documents
+  FOR SELECT USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can create their own documents" ON documents
+  FOR INSERT WITH CHECK (auth.uid() = user_id);
+
+CREATE POLICY "Users can update their own documents" ON documents
+  FOR UPDATE USING (auth.uid() = user_id);
+
+CREATE POLICY "Users can delete their own documents" ON documents
+  FOR DELETE USING (auth.uid() = user_id);
+```
+
+## Supabase Client Configuration
+
+### Type-Safe Client Setup
+```typescript
+// lib/supabase/client.ts
+import { createClient } from '@supabase/supabase-js';
+import { Database } from '@/types/database';
+
+export const supabase = createClient<Database>(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true
+    },
+    global: {
+      headers: {
+        'x-client-info': 'gramai-app'
+      }
+    }
+  }
+);
+
+// Server-side client for API routes
+export const createServerClient = () => {
+  return createClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false
+      }
+    }
+  );
+};
+```
+
+### Middleware Integration
+```typescript
+// middleware.ts
+import { createMiddlewareClient } from '@supabase/auth-helpers-nextjs';
+import { NextResponse } from 'next/server';
+
+export async function middleware(req: NextRequest) {
+  const res = NextResponse.next();
+  const supabase = createMiddlewareClient({ req, res });
+  
+  const { data: { session } } = await supabase.auth.getSession();
+  
+  // Protect dashboard routes
+  if (req.nextUrl.pathname.startsWith('/dashboard') && !session) {
+    return NextResponse.redirect(new URL('/auth/signin', req.url));
+  }
+  
+  return res;
+}
+```
+
+## Database Operations Patterns
+
+### Document CRUD Operations
+```typescript
+// lib/supabase/documents.ts
+export class DocumentService {
+  async createDocument(data: CreateDocumentData): Promise<Document> {
+    const { data: document, error } = await supabase
+      .from('documents')
+      .insert({
+        title: data.title,
+        content: data.content || {},
+        user_id: data.userId,
+        folder_id: data.folderId || null
+      })
+      .select()
+      .single();
+
+    if (error) throw new DatabaseError('Failed to create document', error);
+    return document;
+  }
+
+  async updateDocument(id: string, changes: Partial<Document>): Promise<Document> {
+    const { data: document, error } = await supabase
+      .from('documents')
+      .update({
+        ...changes,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) throw new DatabaseError('Failed to update document', error);
+    return document;
+  }
+
+  async getUserDocuments(userId: string, options?: QueryOptions): Promise<Document[]> {
+    let query = supabase
+      .from('documents')
+      .select('*')
+      .eq('user_id', userId)
+      .order('updated_at', { ascending: false });
+
+    // Apply filters
+    if (options?.folderId) {
+      query = query.eq('folder_id', options.folderId);
+    }
+
+    if (options?.search) {
+      query = query.or(`title.ilike.%${options.search}%,plain_text.ilike.%${options.search}%`);
+    }
+
+    // Apply pagination
+    if (options?.limit) {
+      const from = (options.page - 1) * options.limit;
+      const to = from + options.limit - 1;
+      query = query.range(from, to);
+    }
+
+    const { data: documents, error } = await query;
+    if (error) throw new DatabaseError('Failed to fetch documents', error);
+    
+    return documents || [];
+  }
+}
+```
+
+### Real-time Subscriptions
+```typescript
+// hooks/useRealtimeDocuments.ts
+export function useRealtimeDocuments(userId: string) {
+  const [documents, setDocuments] = useState<Document[]>([]);
+
+  useEffect(() => {
+    // Subscribe to document changes
+    const subscription = supabase
+      .channel('documents-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'documents',
+          filter: `user_id=eq.${userId}`
+        },
+        (payload) => {
+          handleRealtimeChange(payload);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [userId]);
+
+  const handleRealtimeChange = (payload: RealtimePayload) => {
+    switch (payload.eventType) {
+      case 'INSERT':
+        setDocuments(prev => [payload.new as Document, ...prev]);
+        break;
+      case 'UPDATE':
+        setDocuments(prev => 
+          prev.map(doc => 
+            doc.id === payload.new.id ? payload.new as Document : doc
+          )
+        );
+        break;
+      case 'DELETE':
+        setDocuments(prev => 
+          prev.filter(doc => doc.id !== payload.old.id)
+        );
+        break;
+    }
+  };
+
+  return documents;
+}
+```
+
+## Performance Optimization
+
+### Query Optimization
+```typescript
+// Optimized queries with minimal data transfer
+export async function getDocumentPreview(documentId: string): Promise<DocumentPreview> {
+  const { data, error } = await supabase
+    .from('documents')
+    .select('id, title, plain_text, word_count, updated_at')
+    .eq('id', documentId)
+    .single();
+
+  if (error) throw new DatabaseError('Document not found', error);
+  
+  return {
+    ...data,
+    preview: data.plain_text.substring(0, 150) + '...'
+  };
+}
+
+// Batch operations for efficiency
+export async function batchUpdateDocuments(updates: DocumentUpdate[]): Promise<void> {
+  const { error } = await supabase.rpc('batch_update_documents', {
+    updates: updates
+  });
+
+  if (error) throw new DatabaseError('Batch update failed', error);
+}
+```
+
+### Connection Pooling
+```typescript
+// lib/supabase/pool.ts
+import { Pool } from 'pg';
+
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 20, // Maximum connections
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 2000
+});
+
+// Use for complex queries that need direct SQL
+export async function executeQuery<T>(query: string, params: any[] = []): Promise<T[]> {
+  const client = await pool.connect();
+  try {
+    const result = await client.query(query, params);
+    return result.rows;
+  } finally {
+    client.release();
+  }
+}
+```
+
+## Error Handling
+
+### Typed Database Errors
+```typescript
+// lib/supabase/errors.ts
+export class DatabaseError extends Error {
+  constructor(
+    message: string,
+    public supabaseError?: any,
+    public code?: string
+  ) {
+    super(message);
+    this.name = 'DatabaseError';
+  }
+}
+
+export function handleSupabaseError(error: any): never {
+  if (error.code === 'PGRST116') {
+    throw new DatabaseError('Resource not found', error, 'NOT_FOUND');
+  }
+  
+  if (error.code === '23505') {
+    throw new DatabaseError('Duplicate entry', error, 'DUPLICATE');
+  }
+  
+  throw new DatabaseError('Database operation failed', error);
+}
+```
+
+### Retry Logic
+```typescript
+// lib/supabase/retry.ts
+export async function withRetry<T>(
+  operation: () => Promise<T>,
+  maxRetries: number = 3
+): Promise<T> {
+  let lastError: Error;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error as Error;
+      
+      if (attempt === maxRetries) break;
+      
+      // Exponential backoff
+      await new Promise(resolve => 
+        setTimeout(resolve, Math.pow(2, attempt) * 1000)
+      );
+    }
+  }
+  
+  throw lastError!;
+}
+```
+
+## Migration and Schema Management
+
+### Database Migrations
+```sql
+-- migrations/002_add_search_support.sql
+-- Add full-text search capabilities
+ALTER TABLE documents ADD COLUMN search_vector tsvector;
+
+CREATE INDEX idx_documents_search ON documents USING gin(search_vector);
+
+-- Function to update search vector
+CREATE OR REPLACE FUNCTION update_document_search_vector()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.search_vector := to_tsvector('english', 
+    COALESCE(NEW.title, '') || ' ' || COALESCE(NEW.plain_text, '')
+  );
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Trigger to automatically update search vector
+CREATE TRIGGER update_document_search_vector_trigger
+  BEFORE INSERT OR UPDATE ON documents
+  FOR EACH ROW EXECUTE FUNCTION update_document_search_vector();
+```
+
+### Type Generation
+```typescript
+// Generate TypeScript types from database schema
+// npm run generate-types
+export type Database = {
+  public: {
+    Tables: {
+      documents: {
+        Row: {
+          id: string;
+          title: string;
+          content: Json;
+          plain_text: string;
+          user_id: string;
+          folder_id: string | null;
+          word_count: number;
+          character_count: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          title: string;
+          content?: Json;
+          plain_text?: string;
+          user_id: string;
+          folder_id?: string | null;
+        };
+        Update: {
+          title?: string;
+          content?: Json;
+          plain_text?: string;
+          folder_id?: string | null;
+        };
+      };
+    };
+  };
+};
+```

@@ -1,0 +1,233 @@
+---
+globs: *.tsx,components/**/*.ts
+---
+
+# React Component Development Rules for GramAI
+
+## Component Architecture Principles
+
+### Single Responsibility
+Each component serves exactly one clear purpose:
+
+```typescript
+// ✅ Good: Single, clear responsibility
+export function DocumentTitle({ title, onTitleChange, isEditing }: DocumentTitleProps) {
+  // Handles only document title display and editing
+}
+
+// ❌ Avoid: Multiple responsibilities
+export function DocumentHeader({ 
+  title, onTitleChange, createdAt, wordCount, onSave, onExport 
+}: DocumentHeaderProps) {
+  // Too many concerns in one component
+}
+```
+
+### Composition Over Inheritance
+Build complex components by composing simpler ones:
+
+```typescript
+export function DocumentCard({ document }: DocumentCardProps) {
+  return (
+    <Card className="document-card">
+      <DocumentCardHeader>
+        <DocumentTitle title={document.title} />
+        <DocumentActions onContextMenu={onContextMenu} />
+      </DocumentCardHeader>
+      <DocumentCardContent>
+        <DocumentPreview content={document.plainText} />
+        <DocumentMetadata createdAt={document.createdAt} />
+      </DocumentCardContent>
+    </Card>
+  );
+}
+```
+
+## Component Structure Requirements
+
+### File Organization
+```typescript
+/**
+ * @fileoverview Document card component for displaying individual documents
+ * in the dashboard grid with neumorphic design and hover interactions.
+ * 
+ * Features:
+ * - Document preview with title and content snippet
+ * - Neumorphic hover effects and shadow transitions
+ * - Context menu for document actions
+ * - Drag and drop support for folder organization
+ */
+
+import React from 'react';
+import { Document } from '@/types/document';
+// ... other imports
+
+interface DocumentCardProps {
+  /** Document data to display */
+  document: Document;
+  /** Whether this card is currently selected */
+  isSelected?: boolean;
+  /** Callback when card is clicked */
+  onSelect: (documentId: string) => void;
+}
+
+export function DocumentCard({ document, isSelected, onSelect }: DocumentCardProps) {
+  // Component implementation
+}
+```
+
+## Styling Conventions
+
+### Theme-Based Design
+- **Dashboard Components**: Use soft neumorphic styling with `shadow-neumorphic-raised`
+- **Editor Components**: Clean minimalist design for distraction-free writing
+- **AI Features**: Glassmorphic effects with `backdrop-blur` and transparency
+- **Forms**: Clean minimalism with subtle neumorphic accents
+
+### CSS Classes
+```typescript
+// Use semantic CSS classes following our design system
+<Card className="document-card">           {/* Neumorphic dashboard elements */}
+<div className="editor-container">         {/* Clean editor environment */}
+<div className="ai-suggestion-panel">      {/* Glassmorphic AI features */}
+<Button className="button-primary">        {/* Theme-aware buttons */}
+</Card>
+```
+
+## State Management Patterns
+
+### Local State
+Use local state for UI-only concerns:
+
+```typescript
+export function DocumentCard({ document }: DocumentCardProps) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [showContextMenu, setShowContextMenu] = useState(false);
+  
+  // Local state for pure UI interactions
+}
+```
+
+### Global State with Redux
+Use Redux for shared application state:
+
+```typescript
+// Use typed hooks for Redux
+const documents = useAppSelector(selectAllDocuments);
+const dispatch = useAppDispatch();
+
+// Async actions with proper error handling
+const handleCreateDocument = async () => {
+  try {
+    const result = await dispatch(createDocumentThunk(documentData));
+    return unwrapResult(result);
+  } catch (error) {
+    toast.error(`Failed to create document: ${error.message}`);
+  }
+};
+```
+
+## Performance Optimization
+
+### Memoization
+```typescript
+// Memoize expensive computations
+const documentMetadata = useMemo(() => ({
+  wordCount: document.wordCount,
+  lastModified: formatRelativeTime(document.updatedAt),
+  readingTime: calculateReadingTime(document.wordCount)
+}), [document.wordCount, document.updatedAt]);
+
+// Memoize callback functions
+const handleSelect = useCallback(() => {
+  onSelect(document.id);
+}, [onSelect, document.id]);
+
+// Memoize components that re-render frequently
+const DocumentCard = memo(({ document, isSelected, onSelect }) => {
+  // Component implementation
+});
+```
+
+### Code Splitting
+```typescript
+// Lazy load heavy components
+const TipTapEditor = lazy(() => import('@/components/editor/TipTapEditor'));
+const AISuggestionPanel = lazy(() => import('@/components/ai/AISuggestionPanel'));
+
+// Use with Suspense
+<Suspense fallback={<EditorSkeleton />}>
+  <TipTapEditor documentId={documentId} />
+</Suspense>
+```
+
+## Accessibility Requirements
+
+### ARIA and Semantic HTML
+```typescript
+export function DocumentCard({ document, isSelected, onSelect }: DocumentCardProps) {
+  return (
+    <article
+      className="document-card"
+      role="button"
+      tabIndex={0}
+      aria-label={`Document: ${document.title}, last modified ${formatDate(document.updatedAt)}`}
+      aria-selected={isSelected}
+      onKeyDown={(e) => e.key === 'Enter' && onSelect(document.id)}
+      onClick={() => onSelect(document.id)}
+    >
+      {/* Content */}
+    </article>
+  );
+}
+```
+
+### Keyboard Navigation
+- All interactive elements must be keyboard accessible
+- Proper tab order and focus management
+- Enter/Space activation for custom interactive elements
+- Escape key handling for dismissible components
+
+## AI Integration Patterns
+
+### Using AI Hooks
+```typescript
+export function AISuggestionPanel({ content, mode }: AISuggestionPanelProps) {
+  const { suggestions, isLoading, error } = useWritingSuggestions(content, mode);
+  
+  // Always handle loading and error states
+  if (error) {
+    return <ErrorFallback error={error} retry={retry} />;
+  }
+  
+  if (isLoading) {
+    return <AIThinkingIndicator />;
+  }
+  
+  return (
+    <div className="ai-suggestion-panel">
+      {suggestions.map(suggestion => (
+        <SuggestionItem key={suggestion.id} suggestion={suggestion} />
+      ))}
+    </div>
+  );
+}
+```
+
+### Graceful AI Failures
+Always provide fallbacks when AI services fail:
+
+```typescript
+// Graceful degradation pattern
+const aiSuggestions = useWritingSuggestions(content, mode);
+
+return (
+  <div className="writing-assistance">
+    {aiSuggestions.error ? (
+      <BasicGrammarChecker content={content} />
+    ) : (
+      <AISuggestionPanel suggestions={aiSuggestions.data} />
+    )}
+  </div>
+);
+```

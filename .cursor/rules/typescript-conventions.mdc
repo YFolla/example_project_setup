@@ -1,0 +1,122 @@
+---
+globs: *.ts,*.tsx
+---
+
+# TypeScript Development Conventions for GramAI
+
+## File Header Requirements
+Every TypeScript file MUST include a comprehensive @fileoverview comment:
+
+```typescript
+/**
+ * @fileoverview Brief description of the file's purpose and functionality.
+ * Detailed explanation of key features, components, or utilities provided.
+ * 
+ * Features:
+ * - List key features or capabilities
+ * - Mention important integrations
+ * - Note any special requirements
+ * 
+ * @author GramAI Team
+ * @since 2024-01-01
+ * @version 1.0.0
+ */
+```
+
+## Naming Conventions
+- **Components**: PascalCase (`DocumentCard.tsx`, `AISuggestionPanel.tsx`)
+- **Hooks**: camelCase with `use` prefix (`useDocuments.ts`, `useWritingSuggestions.ts`)
+- **Utilities**: camelCase (`sanitizeContent.ts`, `formatDate.ts`)
+- **Types/Interfaces**: PascalCase (`Document`, `AISuggestion`, `UserPreferences`)
+- **Constants**: SCREAMING_SNAKE_CASE (`MAX_FILE_SIZE`, `API_ENDPOINTS`)
+
+## Function Documentation
+All functions require comprehensive JSDoc comments:
+
+```typescript
+/**
+ * Brief description of what the function does and its purpose.
+ * 
+ * @param paramName - Description of parameter including type constraints
+ * @param options - Configuration object with detailed property descriptions
+ * @param options.allowedTags - Array of allowed HTML tags (default: standard formatting)
+ * @param options.stripScripts - Whether to remove script tags (default: true)
+ * 
+ * @returns Description of return value and its structure
+ * 
+ * @throws {ValidationError} When input fails validation checks
+ * @throws {ProcessingError} When processing fails due to invalid data
+ * 
+ * @example
+ * ```typescript
+ * const result = await processDocument(htmlContent, {
+ *   allowedTags: ['p', 'strong', 'em'],
+ *   stripScripts: true
+ * });
+ * ```
+ */
+```
+
+## Component Props Documentation
+React components require detailed prop interfaces:
+
+```typescript
+/**
+ * Props for the AI-powered suggestion panel component.
+ * 
+ * @interface AISuggestionPanelProps
+ */
+interface AISuggestionPanelProps {
+  /** Array of AI-generated writing suggestions */
+  suggestions: AISuggestion[];
+  
+  /** Callback fired when user accepts a suggestion */
+  onAccept: (suggestion: AISuggestion) => void;
+  
+  /** Panel position relative to the editor */
+  position: { x: number; y: number };
+  
+  /** Controls panel visibility with smooth transitions */
+  isVisible: boolean;
+  
+  /** Optional CSS class name for custom styling */
+  className?: string;
+}
+```
+
+## Type Safety Requirements
+- Enable **strict mode** in TypeScript configuration
+- Use **proper type definitions** for all external libraries
+- **No `any` types** - use proper typing or `unknown` with type guards
+- **Comprehensive error handling** with typed error objects
+- **Utility types** for better code reuse and type safety
+
+## AI Integration Patterns
+When working with AI features using Vercel AI SDK:
+
+```typescript
+// Always use proper typing for AI responses
+interface AISuggestion {
+  id: string;
+  type: 'style' | 'clarity' | 'tone' | 'structure' | 'vocabulary';
+  originalText: string;
+  suggestedText: string;
+  explanation: string;
+  confidence: number;
+  reasoning: string[];
+}
+
+// Use hooks with proper error handling
+const { suggestions, isLoading, error } = useWritingSuggestions(content, mode);
+
+// Always handle AI service failures gracefully
+if (error) {
+  return <FallbackGrammarChecker content={content} />;
+}
+```
+
+## State Management with Redux Toolkit
+- Use **normalized state structure** for documents and entities
+- **Async actions** with `createAsyncThunk`
+- **Memoized selectors** with `createSelector`
+- **Type-safe** store configuration and slice definitions
